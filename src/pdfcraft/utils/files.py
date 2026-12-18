@@ -4,6 +4,7 @@ Utilities for deriving output paths and writing text files.
 
 import logging
 import os
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +25,16 @@ def sanitize_filename(name: str, extension: str = ".txt") -> str:
     return safe
 
 
-def write_text_file(path: str, content: str) -> None:
+def unique_path(path: Path) -> Path:
+    """Return path, or path with a -N suffix if something already exists there."""
+    candidate, n = path, 1
+    while candidate.exists():
+        candidate = path.with_name(f"{path.stem}-{n}{path.suffix}")
+        n += 1
+    return candidate
+
+
+def write_text_file(path: str | Path, content: str) -> None:
     """Write a string to a UTF-8 text file."""
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(content)

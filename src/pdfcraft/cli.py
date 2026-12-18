@@ -2,7 +2,7 @@
 pdfcraft — CLI entry point.
 
 Commands:
-    pdfcraft md-to-pdf <input_dir> [--output-dir <dir>]
+    pdfcraft md-to-pdf <input_dir> [--output-dir <dir>] [--verbose]
     pdfcraft pdf-to-text <pdf_file> [--summarize] [--verbose]
 """
 
@@ -32,6 +32,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Directory for output PDFs (default: same as input_dir)",
     )
+    md_parser.add_argument(
+        "--verbose", "-v",
+        action="store_true",
+        help="Enable debug logging",
+    )
 
     # --- pdf-to-text ---
     pt_parser = sub.add_parser(
@@ -55,28 +60,40 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _cmd_md_to_pdf(args: argparse.Namespace) -> None:
     from pathlib import Path
+
     from pdfcraft.converters.md_to_pdf import convert_directory
 
     input_dir = require_directory(args.input_dir)
     output_dir = Path(args.output_dir).resolve() if args.output_dir else input_dir
 
-    pdfs = convert_directory(input_dir, output_dir)
-    if not pdfs:
+    pdfs, errors = convert_directory(input_dir, output_dir)
+    if errors or not pdfs:
         sys.exit(1)
 
 
 def _cmd_pdf_to_text(args: argparse.Namespace) -> None:
+    from openai import OpenAIError
+    from pytesseract import TesseractNotFoundError
+
     from pdfcraft.converters.pdf_to_text import extract_pdf_to_text
-    from pdfcraft.utils.files import derive_output_path, sanitize_filename, write_text_file
+    from pdfcraft.utils.files import (
+        derive_output_path,
+        sanitize_filename,
+        unique_path,
+        write_text_file,
+    )
     from pdfcraft.utils.summarizer import summarize_with_openai
 
-    configure_logging(verbose=args.verbose)
     logger = logging.getLogger(__name__)
 
     pdf_path = require_file(args.pdf_file)
 
     logger.info("Extracting text from: %s", pdf_path)
-    text = extract_pdf_to_text(str(pdf_path))
+    try:
+        text = extract_pdf_to_text(str(pdf_path))
+    except TesseractNotFoundError:
+        logger.error("Tesseract is not installed or not on PATH; it is needed for image OCR")
+        sys.exit(1)
 
     if not text.strip():
         logger.error("No readable content could be extracted from the PDF")
@@ -90,14 +107,17 @@ def _cmd_pdf_to_text(args: argparse.Namespace) -> None:
         logger.info("Requesting AI summary from OpenAI")
         try:
             suggested_name, summary = summarize_with_openai(text)
-        except EnvironmentError as exc:
+        except OSError as exc:
             logger.error("%s", exc)
             sys.exit(1)
-        except ValueError as exc:
+        except (ValueError, OpenAIError) as exc:
             logger.error("Summarization failed: %s", exc)
             sys.exit(1)
 
-        summary_path = sanitize_filename(suggested_name, extension=".md")
+        # Beside the PDF, never over an existing file: the model picks the name.
+        summary_path = unique_path(
+            pdf_path.parent / sanitize_filename(suggested_name, extension=".md")
+        )
         write_text_file(summary_path, summary)
         print(f"Summary saved to: {summary_path}")
 
@@ -106,8 +126,8 @@ def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
 
+    configure_logging(verbose=args.verbose)
     if args.command == "md-to-pdf":
-        configure_logging()
         _cmd_md_to_pdf(args)
     elif args.command == "pdf-to-text":
         _cmd_pdf_to_text(args)

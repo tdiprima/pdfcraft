@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 
 import markdown
-from weasyprint import HTML, CSS
+from weasyprint import CSS, HTML
 
 logger = logging.getLogger(__name__)
 
@@ -55,12 +55,15 @@ def convert_file(md_path: Path, output_dir: Path) -> Path:
     return pdf_path
 
 
-def convert_directory(input_dir: Path, output_dir: Path) -> list[Path]:
-    """Convert all *.md files in input_dir to PDFs in output_dir."""
+def convert_directory(input_dir: Path, output_dir: Path) -> tuple[list[Path], list[Path]]:
+    """Convert all *.md files in input_dir to PDFs in output_dir.
+
+    Returns (written PDF paths, Markdown paths that failed).
+    """
     md_files = sorted(input_dir.glob("*.md"))
     if not md_files:
         logger.warning("No *.md files found in %s", input_dir)
-        return []
+        return [], []
 
     output_dir.mkdir(parents=True, exist_ok=True)
     results = []
@@ -75,4 +78,4 @@ def convert_directory(input_dir: Path, output_dir: Path) -> list[Path]:
             errors.append(md_path)
 
     logger.info("Done. Converted %d file(s), %d error(s).", len(results), len(errors))
-    return results
+    return results, errors

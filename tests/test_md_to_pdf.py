@@ -1,14 +1,11 @@
 """Tests for the md-to-pdf converter."""
 
-import pytest
-from pathlib import Path
-
 
 def test_markdown_to_html_contains_body():
     from pdfcraft.converters.md_to_pdf import _markdown_to_html
 
     html = _markdown_to_html("# Hello\n\nWorld")
-    assert "<h1>" in html
+    assert "<h1" in html  # toc extension adds an id attribute
     assert "Hello" in html
     assert "<body>" in html
 
@@ -24,8 +21,7 @@ def test_markdown_to_html_table():
 def test_convert_directory_no_md_files(tmp_path):
     from pdfcraft.converters.md_to_pdf import convert_directory
 
-    result = convert_directory(tmp_path, tmp_path)
-    assert result == []
+    assert convert_directory(tmp_path, tmp_path) == ([], [])
 
 
 def test_convert_file_produces_pdf(tmp_path):
@@ -47,8 +43,9 @@ def test_convert_directory_converts_all(tmp_path):
     (tmp_path / "a.md").write_text("# A", encoding="utf-8")
     (tmp_path / "b.md").write_text("# B", encoding="utf-8")
 
-    results = convert_directory(tmp_path, tmp_path)
+    results, errors = convert_directory(tmp_path, tmp_path)
 
+    assert errors == []
     assert len(results) == 2
     for path in results:
         assert path.exists()

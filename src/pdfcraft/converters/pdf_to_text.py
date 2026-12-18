@@ -38,7 +38,10 @@ def _ocr_images_for_page(fitz_page: fitz.Page, page_num: int) -> str:
             ocr_text = pytesseract.image_to_string(image).strip()
             if ocr_text:
                 ocr_parts.append(ocr_text)
-        except Exception:
+        except pytesseract.TesseractNotFoundError:
+            raise  # missing Tesseract must not look like "no image text"
+        # One bad image must not sink the page.
+        except Exception:  # noqa: BLE001
             logger.debug("Skipped unreadable image on page %d (xref %d)", page_num, xref)
 
     return "\n".join(ocr_parts)
@@ -54,21 +57,23 @@ def extract_pdf_to_text(pdf_path: str) -> str:
     """
     page_sections = []
 
-    fitz_doc = fitz.open(pdf_path)
-
-    with pdfplumber.open(pdf_path) as pdf:
+    with fitz.open(pdf_path) as fitz_doc, pdfplumber.open(pdf_path) as pdf:
         for page_num, plumber_page in enumerate(pdf.pages):
             parts = []
 
-            # Plain text
-            text = plumber_page.extract_text()
+            tables = plumber_page.find_tables()
+
+            # Plain text, minus table regions (tables are emitted below)
+            text_page = plumber_page
+            for table in tables:
+                text_page = text_page.outside_bbox(table.bbox, strict=False)
+            text = text_page.extract_text()
             if text and text.strip():
                 parts.append(text.strip())
 
             # Tables
-            tables = plumber_page.extract_tables()
             for table in tables:
-                formatted = _format_table(table)
+                formatted = _format_table(table.extract())
                 if formatted.strip():
                     parts.append(f"[Table]\n{formatted}")
 
@@ -81,8 +86,6 @@ def extract_pdf_to_text(pdf_path: str) -> str:
             if parts:
                 header = f"--- Page {page_num + 1} ---"
                 page_sections.append(header + "\n" + "\n\n".join(parts))
-
-    fitz_doc.close()
 
     if not page_sections:
         logger.warning("No readable content found in %s", pdf_path)

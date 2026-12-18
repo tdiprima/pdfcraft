@@ -32,9 +32,11 @@ A folder of Markdown notes:
 ```
 $ pdfcraft md-to-pdf ./docs --output-dir ./pdfs
 
-INFO converted docs/architecture.md -> pdfs/architecture.pdf
-INFO converted docs/runbook.md -> pdfs/runbook.pdf
-INFO Done. Converted 2 file(s), 0 error(s).
+2026-12-18 10:15:02,114 INFO pdfcraft.converters.md_to_pdf: Converting /home/me/docs/architecture.md
+2026-12-18 10:15:02,871 INFO pdfcraft.converters.md_to_pdf: Written /home/me/pdfs/architecture.pdf
+2026-12-18 10:15:02,872 INFO pdfcraft.converters.md_to_pdf: Converting /home/me/docs/runbook.md
+2026-12-18 10:15:03,240 INFO pdfcraft.converters.md_to_pdf: Written /home/me/pdfs/runbook.pdf
+2026-12-18 10:15:03,240 INFO pdfcraft.converters.md_to_pdf: Done. Converted 2 file(s), 0 error(s).
 ```
 
 ## Usage
@@ -61,9 +63,9 @@ For emoji rendering on Linux:
 sudo apt install fonts-noto-color-emoji
 ```
 
-Pip install
+Or install with pip:
 
-```sh
+```bash
 pip install -e .
 ```
 
@@ -90,6 +92,8 @@ OPENAI_API_KEY=sk-... pdfcraft pdf-to-text path/to/file.pdf --summarize
 pdfcraft pdf-to-text path/to/file.pdf --verbose
 ```
 
+The `.txt` file and the summary are written next to the PDF. An existing file with the summary's name is kept; the new summary gets a `-1`, `-2`, ... suffix.
+
 ### Flags
 
 | Command | Flag | Description |
@@ -97,24 +101,20 @@ pdfcraft pdf-to-text path/to/file.pdf --verbose
 | `pdf-to-text` | `--summarize` | Send extracted text to GPT-5.5 and write a Markdown summary |
 | `pdf-to-text` | `--verbose`, `-v` | Enable debug logging |
 | `md-to-pdf` | `--output-dir` | Directory for output PDFs (default: same as input) |
+| `md-to-pdf` | `--verbose`, `-v` | Enable debug logging |
+
+`md-to-pdf` exits with status 1 if any file fails to convert.
 
 **Log level** can also be set via the `LOG_LEVEL` environment variable (`DEBUG`, `INFO`, `WARNING`).
 
-<!--
-Tests:
+## Development
 
+```bash
 uv sync
 uv run pytest
+uv run ruff check
+```
 
-Verbose output:
+Tests that render a PDF need Pango installed. The other tests run without system dependencies.
 
-uv run pytest -v
-
-Run one file:
-
-uv run pytest tests/test_md_to_pdf.py -v
-
-Note: test_convert_file_produces_pdf and test_convert_directory_converts_all require WeasyPrint + Pango installed. All utils/pure-logic tests run without system deps.
--->
-
-<br>
+`scripts/md_to_docx.sh` is a standalone helper that converts every `.md` file in the current directory to `.docx` with pandoc.

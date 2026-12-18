@@ -47,7 +47,7 @@ def summarize_with_openai(text: str) -> tuple[str, str]:
     """
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
-        raise EnvironmentError("OPENAI_API_KEY environment variable is not set")
+        raise OSError("OPENAI_API_KEY environment variable is not set")
 
     client = OpenAI(api_key=api_key)
     prompt = _PROMPT_TEMPLATE.format(text=text)
@@ -65,6 +65,8 @@ def summarize_with_openai(text: str) -> tuple[str, str]:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise ValueError(f"Model returned non-JSON response: {raw!r}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"Model returned unexpected JSON: {raw!r}")  # noqa: TRY004
 
     filename = data.get("filename") or "summary"
     summary = data.get("summary") or ""
